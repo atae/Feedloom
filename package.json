@@ -1,21 +1,74 @@
 {
   "name": "feedloom",
+  "productName": "Feedloom",
   "version": "0.1.0",
   "description": "A malleable RSS reader you reshape by asking",
   "main": "electron/main.js",
   "desktopName": "feedloom.desktop",
+  "type": "module",
   "license": "MIT",
+  "author": {
+    "name": "Andrew Tae",
+    "email": "andrewtae368@gmail.com"
+  },
+  "homepage": "https://github.com/atae/feedloom",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/atae/feedloom.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dev": "node core/server.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "dist": "electron-builder --linux AppImage"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "fast-xml-parser": "^5.12.1",
     "linkedom": "^0.18.15",
     "three": "^0.187.0"
   },
-  "productName": "Feedloom",
-  "type": "module",
-  "author": {
-    "name": "Andrew",
-    "email": "andrew@example.com"
+  "devDependencies": {
+    "electron": "45.4.1",
+    "electron-builder": "^26.0.12"
   },
-  "homepage": "https://github.com/atae/feedloom"
+  "build": {
+    "appId": "io.github.atae.feedloom",
+    "productName": "Feedloom",
+    "files": [
+      "core/**",
+      "ui/**",
+      "defaults/**",
+      "electron/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "core/ai/mcp-bridge.cjs"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Network",
+      "icon": "build/icon.png",
+      "executableName": "feedloom",
+      "desktop": {
+        "entry": {
+          "Name": "Feedloom",
+          "GenericName": "RSS Reader",
+          "StartupWMClass": "feedloom",
+          "Keywords": "rss;atom;feeds;news;"
+        }
+      }
+    },
+    "artifactName": "Feedloom-${version}.${ext}"
+  }
 }
