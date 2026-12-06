@@ -1,0 +1,51 @@
+/* Base look — plain, readable, follows the system light/dark setting.
+   Structure lives in the app; this file only sets tokens. New looks copy this file. */
+
+/* @part: tokens */
+:root {
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --sidebar-bg: #f0f0ed;
+  --list-bg: var(--surface);
+  --reader-bg: var(--surface);
+  --text: #1d1d1b;
+  --text-muted: #6b6b66;
+  --border: #e2e2dd;
+  --accent: #2f6fde;
+  --accent-text: #ffffff;
+  --selection-bg: #e6eefc;
+  --unread: #2f6fde;
+  --star: #d99a00;
+  --danger: #c43d3d;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, Cantarell, "Noto Sans", sans-serif;
+  --font-reader: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, "Noto Serif", serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "Fira Code", monospace;
+  --font-size: 14px;
+  --reader-font-size: 18px;
+  --line-height: 1.6;
+  --radius: 8px;
+  --gap: 12px;
+  --row-pad: 10px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.06);
+  --speed: 140ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141414;
+    --surface: #1b1b1b;
+    --surface-2: #262626;
+    --sidebar-bg: #171717;
+    --text: #e8e8e3;
+    --text-muted: #9a9a93;
+    --border: #2c2c2a;
+    --accent: #6ea2ff;
+    --accent-text: #0b1020;
+    --selection-bg: #22304a;
+    --unread: #6ea2ff;
+    --star: #f0b429;
+    --danger: #ff6b6b;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 20px rgb(0 0 0 / 0.35);
+  }
+}

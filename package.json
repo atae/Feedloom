@@ -1,0 +1,20 @@
+{
+  "name": "feedloom",
+  "version": "0.1.0",
+  "description": "A malleable RSS reader you reshape by asking",
+  "main": "electron/main.js",
+  "license": "MIT",
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "fast-xml-parser": "^5.12.1",
+    "linkedom": "^0.18.15",
+    "three": "^0.187.0"
+  },
+  "productName": "Feedloom",
+  "type": "module",
+  "author": {
+    "name": "Andrew",
+    "email": "andrew@example.com"
+  },
+  "homepage": "https://github.com/saitae/feedloom"
+}

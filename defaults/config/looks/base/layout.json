@@ -1,0 +1,9 @@
+{
+  "areas": ["sidebar list reader"],
+  "columns": "248px minmax(300px, 380px) 1fr",
+  "rows": "1fr",
+  "gap": "0px",
+  "list": { "style": "compact", "showImages": true, "showSummary": true, "showFeed": true },
+  "reader": { "maxWidth": "700px" },
+  "sidebar": { "showCounts": true, "showIcons": true }
+}
