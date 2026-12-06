@@ -180,11 +180,19 @@ export class Config {
     if (!layout) layout = safeJson(this.readText('looks/base/layout.json'));
     const libMods = library.filter(n => this.libraryExists(n)).map(n => ({ name: `library:${n}`, url: `/cfg/library/${n}.js?v=${this.mtime(`library/${n}.js`)}`, assetBase: `/look-asset/${id}/`, from: 'library', options: meta.modOptions?.[n] || {} }));
     const themeVersion = Math.max(...chain.map(l => this.mtime(`looks/${l}/theme.css`)), 0);
+    // every asset the look could reference, under both URL forms (relative in a single theme, /look-asset/ when merged)
+    const assets = new Set();
+    for (const lid of chain) for (const f of this.listFiles(`looks/${lid}/assets`)) {
+      const name = path.basename(f.path);
+      assets.add(`/look-asset/${id}/${name}`);
+      if (lid === id) assets.add(`/cfg/${f.path}`);
+    }
     return {
       id, meta, chain, layout,
       themeUrl: chain.length > 1 ? `/look-theme/${id}.css?v=${themeVersion}` : `/cfg/looks/${id}/theme.css?v=${themeVersion}`,
       readerCss,
       assetBase: `/look-asset/${id}/`,
+      assets: [...assets],
       // one alphabetical order for everything, like a single folder of mods, so CSS from mods cascades predictably
       mods: [...libMods, ...[...mods.values()].map(m => ({ ...m, options: meta.modOptions?.[m.name.replace(/\.js$/, '')] || {} }))]
         .sort((a, b) => a.name.replace(/^library:/, '').localeCompare(b.name.replace(/^library:/, ''))),
@@ -308,14 +316,17 @@ export class Config {
       if (meta.extends && !this.lookExists(meta.extends)) throw new Error(`This look builds on "${meta.extends}", which isn't here and isn't in the file`);
       const isParent = p !== parts[parts.length - 1];
       // A look that is already here with the same files and settings is reused instead of imported twice.
-      const same = this.findIdentical(meta, p.files, wanted);
+      // with "replace", only the look with the same id counts (it is the one being updated)
+      const same = replace && wanted && this.lookExists(wanted)
+        ? (this.findIdentical(meta, p.files, wanted) === wanted ? wanted : null)
+        : this.findIdentical(meta, p.files, wanted);
       if (same) {
         if (wanted) ids.set(wanted, same);
         if (isParent) report.parentsReused.push(same); else { report.alreadyHad = same; id = same; }
         continue;
       }
-      // "replace": an older look with the same id makes way, as long as no other look builds on it.
-      if (replace && wanted && wanted !== 'base' && this.lookExists(wanted) && !this.listLooks().some(l => l.extends === wanted)) {
+      // "replace": an older look with the same id makes way. Looks that build on it keep doing so (same id).
+      if (replace && wanted && wanted !== 'base' && this.lookExists(wanted) && !(meta.extends && this.chain(meta.extends).includes(wanted))) {
         fs.rmSync(path.join(this.dir, 'looks', wanted), { recursive: true, force: true });
         report.replaced.push(wanted);
       }
@@ -637,6 +648,10 @@ export function validateLookMeta(j) {
   if (j.extends != null && (typeof j.extends !== 'string' || !/^[a-z0-9][a-z0-9-]{0,48}$/.test(j.extends))) throw new Error('"extends" must be a look id');
   for (const k of ['library', 'disableMods']) if (j[k] != null && (!Array.isArray(j[k]) || !j[k].every(x => typeof x === 'string'))) throw new Error(`"${k}" must be an array of names`);
   if (j.modOptions != null && (typeof j.modOptions !== 'object' || Array.isArray(j.modOptions))) throw new Error('"modOptions" must be an object: { "<mod name>": { ...options } }');
+  if (j.phone != null) {
+    if (typeof j.phone !== 'object' || Array.isArray(j.phone)) throw new Error('"phone" must be an object like { "disableMods": ["stage.js"] }');
+    if (j.phone.disableMods != null && (!Array.isArray(j.phone.disableMods) || !j.phone.disableMods.every(x => typeof x === 'string'))) throw new Error('"phone.disableMods" must be an array of mod names');
+  }
   if (j.brand != null && (typeof j.brand !== 'string' || j.brand.length > 40)) throw new Error('"brand" must be a short string (the app name shown in the sidebar)');
   if (j.fontSets != null) {
     if (!Array.isArray(j.fontSets)) throw new Error('"fontSets" must be an array of { name, ui, reader, display }');

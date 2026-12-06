@@ -11,6 +11,7 @@ import { Config } from './config.js';
 import { parseOpml, buildOpml } from './opml.js';
 import { Agent, PROVIDERS } from './ai/agent.js';
 import { SyncService } from './sync.js';
+import { Auth, sessionFrom, sessionCookie } from './auth.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(here, '..');
@@ -41,8 +42,14 @@ class Secrets {
   }
 }
 
-export async function startServer({ dataDir, configDir, port = 0, host = '127.0.0.1', token, capture = null, crypt = null, desktop = false, onEvent, openPath = null } = {}) {
+/**
+ * serverMode: run for other devices (the phone web app). Logins use a password and a session cookie,
+ * any Host header is accepted (put it behind HTTPS, e.g. `tailscale serve`), and the config folder
+ * is only served to signed-in devices.
+ */
+export async function startServer({ dataDir, configDir, port = 0, host = '127.0.0.1', token, capture = null, crypt = null, desktop = false, onEvent, openPath = null, serverMode = false, allowedHosts = null } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
+  const auth = serverMode ? new Auth(dataDir) : null;
   token = token || crypto.randomBytes(24).toString('hex');
   const clients = new Set();
   const emit = (type, data = {}) => {
@@ -75,6 +82,7 @@ export async function startServer({ dataDir, configDir, port = 0, host = '127.0.
       counts: store.counts(),
       providers: Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, { ...p, hasKey: secrets.has(`apiKey:${id}`) }])),
       desktop,
+      server: serverMode,
       canScreenshot: !!capture,
       sync: sync.status(),
     };
@@ -188,6 +196,16 @@ export async function startServer({ dataDir, configDir, port = 0, host = '127.0.
     return { ok: true };
   });
   route('GET', '/api/ai/tools', () => ({ tools: agent.tools() }));
+  // Everything the phone needs to read offline: recent unread and starred articles with their full text.
+  route('GET', '/api/offline', (_p, _b, q) => {
+    const limit = Math.max(0, Math.min(1000, Number(q.get('limit') ?? 150)));
+    const seen = new Set(); const out = [];
+    for (const it of [...store.listItems({ view: 'unread', limit }), ...store.listItems({ view: 'starred', limit: 500 })]) {
+      if (seen.has(it.id)) continue; seen.add(it.id);
+      const full = store.getItem(it.id); if (full) out.push(full);
+    }
+    return { items: out, feeds: store.listFeeds(), counts: store.counts(), time: Date.now() };
+  });
   route('GET', '/api/ai/claude-code/status', () => agent.claudeStatus());
   // Tool calls coming back from the Claude Code MCP bridge.
   route('POST', '/api/ai/tool', async (_p, b) => {
@@ -205,12 +223,39 @@ export async function startServer({ dataDir, configDir, port = 0, host = '127.0.
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const p = decodeURIComponent(url.pathname);
     try {
-      // Reject requests whose Host isn't ours (DNS rebinding) and cross-site browser requests.
-      const hostOk = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '');
+      // Desktop: reject requests whose Host isn't ours (DNS rebinding). Server mode relies on the login instead.
+      const hostName = String(req.headers.host || '').replace(/:\d+$/, '');
+      const hostOk = serverMode ? (!allowedHosts || allowedHosts.includes(hostName) || hostName === '127.0.0.1' || hostName === 'localhost')
+        : /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '');
       if (!hostOk) return send(res, 403, 'Forbidden');
+      const sess = auth ? sessionFrom(req) : null;
+      const signedIn = auth ? auth.valid(sess) : true;
 
-      if (p === '/' || p === '/index.html') return sendFile(res, path.join(UI_DIR, 'index.html'));
+      // Installable web app files and the login page are public.
+      if (p === '/manifest.webmanifest') return sendFile(res, path.join(UI_DIR, 'manifest.webmanifest'), { type: 'application/manifest+json' });
+      if (p === '/sw.js') return sendFile(res, path.join(UI_DIR, 'sw.js'), { noCache: true });
+      if (p.startsWith('/icons/')) return sendFile(res, safeJoin(path.join(UI_DIR, 'icons'), p.slice(7)));
+      if (auth && p === '/login') return sendFile(res, path.join(UI_DIR, 'login.html'), { noCache: true });
+      if (auth && p === '/api/login' && req.method === 'POST') {
+        const b = await readBody(req, 4096);
+        const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+        const raw = auth.login(b.password, { ip, device: req.headers['user-agent'] });
+        res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': sessionCookie(raw, req), 'cache-control': 'no-store' });
+        return res.end('{"ok":true}');
+      }
+      if (auth && p === '/api/logout' && req.method === 'POST') {
+        auth.logout(sess);
+        res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': sessionCookie('', req, { clear: true }) });
+        return res.end('{"ok":true}');
+      }
+
+      if (p === '/' || p === '/index.html') {
+        if (auth && !signedIn) { res.writeHead(302, { location: '/login', 'cache-control': 'no-store' }); return res.end(); }
+        return sendFile(res, path.join(UI_DIR, 'index.html'), { noCache: !!auth });
+      }
       if (p.startsWith('/ui/')) return sendFile(res, safeJoin(UI_DIR, p.slice(4)));
+      // In server mode the config folder (looks, keys, settings) is for signed-in devices only.
+      if (auth && !signedIn && /^\/(cfg|look-theme|look-asset|vendor)\//.test(p)) return send(res, 401, 'Sign in first');
       if (p.startsWith('/vendor/three/addons/')) return sendFile(res, safeJoin(path.join(THREE_DIR, 'examples', 'jsm'), p.slice('/vendor/three/addons/'.length)));
       if (p.startsWith('/vendor/three/')) return sendFile(res, safeJoin(path.join(THREE_DIR, 'build'), p.slice('/vendor/three/'.length)));
       if (p.startsWith('/cfg/')) return sendFile(res, safeJoin(configDir, p.slice(5)), { noCache: true });
@@ -225,7 +270,11 @@ export async function startServer({ dataDir, configDir, port = 0, host = '127.0.
 
       if (!p.startsWith('/api/')) return send(res, 404, 'Not found');
       const given = req.headers['x-feedloom-token'] || url.searchParams.get('token');
-      if (!given || !timingSafeEq(String(given), token)) return sendJson(res, 401, { error: 'Bad token' });
+      const byToken = !!given && timingSafeEq(String(given), token);
+      if (!byToken && !(auth && signedIn)) return sendJson(res, 401, { error: auth ? 'Sign in first' : 'Bad token' });
+      // A cookie is sent by the browser on its own, so changes need a header that only our page sends
+      // (cross-site pages can't add custom headers without a CORS preflight, which this server never allows).
+      if (!byToken && req.method !== 'GET' && req.headers['x-feedloom-client'] !== '1') return sendJson(res, 403, { error: 'Missing client header' });
 
       if (p === '/api/events' && req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
@@ -266,7 +315,7 @@ export async function startServer({ dataDir, configDir, port = 0, host = '127.0.
   agent.endpoint = { url: `http://127.0.0.1:${actualPort}`, token };
   return {
     port: actualPort, token, url: `http://127.0.0.1:${actualPort}/?token=${token}`,
-    config, store, feeds, agent, sync,
+    config, store, feeds, agent, sync, auth,
     close: () => { feeds.stopScheduler(); sync.stop(); config.close(); for (const c of clients) c.end(); server.close(); },
   };
 }
@@ -281,10 +330,10 @@ function safeJoin(root, rel) {
 }
 function send(res, status, text) { res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' }); res.end(text); }
 function sendJson(res, status, obj) { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); }
-function sendFile(res, file, { noCache = false } = {}) {
+function sendFile(res, file, { noCache = false, type = null } = {}) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, 'Not found');
-    res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+    res.writeHead(200, { 'content-type': type || MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
       'cache-control': noCache ? 'no-store' : 'no-cache', 'x-content-type-options': 'nosniff' });
     fs.createReadStream(file).pipe(res);
   });

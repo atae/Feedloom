@@ -1,5 +1,7 @@
 // Feedloom shell: renders the three core regions, applies the active look, runs mods.
-import { GET, POST, PATCH, events, reportError, safeMode } from './api.js';
+import { GET, POST, PATCH, events, reportError, safeMode, cookieMode } from './api.js';
+import * as offline from './offline.js';
+import { bindTouch } from './touch.js';
 import { createModRuntime } from './mods.js';
 import { mountControl } from './control.js';
 import { icon, esc, timeAgo, fmtDate, h } from './util.js';
@@ -17,7 +19,7 @@ export const app = {
     hasMore: false, newCount: 0, fullText: new Map(),
   },
   regions: {},
-  toast, reloadState, reloadLook, reloadFeeds, reloadItems, selectItem, setView, refreshAll, runAction, markAllRead,
+  toast, reloadState, reloadLook, reloadFeeds, reloadItems, selectItem, setView, refreshAll, runAction, markAllRead, setRead, setStar,
 };
 const S = app.state;
 const mods = createModRuntime(app);
@@ -36,15 +38,19 @@ async function boot() {
   }
   bindSidebar(); bindList(); bindReader();
   buildSkeletons();
+  watchNarrow();
+  if (cookieMode) await offline.init();
   await reloadState();
   await Promise.all([reloadFeeds(), reloadItems()]);
   await applyLook();
   mountControl(app);
   bindKeys();
+  bindTouch(app);
   showPane('list');
+  if (cookieMode) startOfflineReading();
   events({
     'items:new': () => { S.newCount++; reloadFeeds(); updateNewBanner(); },
-    'refresh:done': (d) => { reloadFeeds(); mods.emit('refresh', d); if (d.added && S.items.length === 0) reloadItems(); setRefreshing(false); },
+    'refresh:done': (d) => { reloadFeeds(); mods.emit('refresh', d); if (d.added && S.items.length === 0) reloadItems(); setRefreshing(false); if (cookieMode && d.added) saveForOffline(); },
     'feeds:changed': () => reloadFeeds(),
     'sync:status': (st) => {
       const was = S.sync; S.sync = st; app.control?.syncStatus?.(st);
@@ -98,6 +104,7 @@ async function applyLook() {
   renderSidebar({ force: true }); renderList({ force: true }); renderReader();
   sizer.apply(look);
   await mods.load(look);
+  keepLookOffline(look);
   mods.emit('feeds', S.feeds); mods.emit('items', S.items); mods.emit('counts', S.counts);
   if (S.article) mods.emit('select', S.article);
   setTimeout(guard, 800);
@@ -194,7 +201,9 @@ let guardWarned = false;
 function guard() {
   if (document.documentElement.classList.contains('fl-capturing')) return; // controls are hidden on purpose during a screenshot
   const bad = [];
+  const phone = document.documentElement.classList.contains('fl-touch');
   for (const r of CORE) {
+    if (phone && r !== S.shownPane) continue; // on a phone only the shown pane is on screen
     const el = app.regions[r];
     const cs = getComputedStyle(el); const box = el.getBoundingClientRect();
     if (!el.isConnected || cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.3 || box.width < 60 || box.height < 60
@@ -586,6 +595,7 @@ function forwardFrameKeys(frame) {
     const doc = frame.contentDocument; if (!doc) return;
     doc.addEventListener('keydown', (e) => onKey(e, { inReader: true }));
     doc.addEventListener('mousedown', () => setPane('reader', { quiet: true }));
+    app.onArticleFrame?.(frame);
   } catch { /* cross-origin frame: nothing to forward */ }
 }
 function articleDoc(a) {
@@ -740,8 +750,78 @@ function paneKey(e, combo) {
 
 // ---------------------------------------------------------------- narrow screens show one pane at a time
 function showPane(name) {
+  const was = S.shownPane;
   S.shownPane = name;
   appEl.dataset.pane = name;
+  document.getElementById('fl-control').dataset.pane = name;
+  if (was !== name && document.documentElement.classList.contains('fl-touch')) {
+    mods.emit('pane', name);
+  }
+}
+function watchNarrow() {
+  const mq = matchMedia('(max-width: 760px)');
+  const apply = () => {
+    const was = document.documentElement.classList.contains('fl-touch');
+    document.documentElement.classList.toggle('fl-touch', mq.matches);
+    if (S.look) sizer.apply(S.look);
+    if (!mq.matches) setTimeout(guard, 100);
+    if (was !== mq.matches && S.look?.meta?.phone?.disableMods?.length) reloadLook(); // load or drop the phone-off mods
+  };
+  mq.addEventListener('change', apply);
+  apply();
+}
+
+// ---------------------------------------------------------------- offline reading (phone / server mode)
+async function startOfflineReading() {
+  if ('serviceWorker' in navigator) {
+    try { await navigator.serviceWorker.register('/sw.js', { scope: '/' }); } catch (e) { reportError('service worker', e); }
+  }
+  offline.onChange((isOff) => {
+    if (isOff) toast(t('Offline — showing saved articles'), { ms: 4000 });
+    else backOnline();
+  });
+  window.addEventListener('online', () => backOnline());
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) return;
+    const last = await offline.lastSync().catch(() => 0);
+    if (Date.now() - (last || 0) > 15 * 60e3) saveForOffline();
+  });
+  setTimeout(saveForOffline, 3000);
+}
+// Hand the service worker this look's files so the look (theme, mods, images) also works offline.
+async function keepLookOffline(look) {
+  if (!cookieMode || !('serviceWorker' in navigator) || !look) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const urls = [look.themeUrl, ...(look.mods || []).map(m => m.url), ...(look.assets || [])];
+    (navigator.serviceWorker.controller || reg.active)?.postMessage({ type: 'keep-look', urls });
+  } catch { /* no service worker: online only */ }
+}
+let syncing = null;
+function saveForOffline() {
+  if (syncing) return syncing;
+  syncing = (async () => {
+    try {
+      await navigator.serviceWorker?.ready;
+      const r = await offline.sync(GET);
+      app.control?.offlineStatus?.(r);
+      if (S.items.length) { for (const it of S.items) it.offline = offline.isSaved(it.id); renderList({ keepScroll: true }); }
+    } catch { /* offline or server busy: try again later */ }
+    finally { syncing = null; }
+  })();
+  return syncing;
+}
+app.saveForOffline = saveForOffline;
+let backing = false;
+async function backOnline() {
+  if (backing) return; backing = true;
+  try {
+    const sent = await offline.flush(POST);
+    if (sent) toast(`Sent ${sent} change${sent > 1 ? 's' : ''} made offline`);
+    await reloadState(); await Promise.all([reloadFeeds(), reloadItems({ keepScroll: true })]);
+    saveForOffline();
+  } catch { /* still unreachable */ }
+  finally { backing = false; }
 }
 app.showPane = showPane;
 

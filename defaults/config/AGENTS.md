@@ -65,6 +65,8 @@ Every look gets these for free, and mods that re-implement them conflict with th
   replaces the parent's file of the same name), assets (yours first, then the parents'), and look.json fields.
 - `disableMods`: inherited mods (file names) or library mods (`"library:<name>"`) to turn off in this look.
 - `library`: shared mods from `library/` to run in this look. `modOptions` passes settings to a mod as `api.options`.
+- `phone.disableMods`: mods to skip on phones (below 760px wide the app shows one pane at a time and hides
+  extra panels). Use it for effects placed around the desktop layout, e.g. `"phone": { "disableMods": ["stage.js"] }`.
 - `brand`: the app name shown in the sidebar (default "Feedloom"). `fontSets`: font stacks the user can cycle;
   they set `--font-ui`, `--font-reader` and `--font-display` (a role left out keeps the theme's font). While a set
   defines a role, `<html>` has the class `fl-fs-ui` / `fl-fs-reader` / `fl-fs-display`, so theme.css can decide
@@ -210,7 +212,7 @@ export default function (api) {
 | `api.options` | this mod's settings from look.json `modOptions` (empty object if none) |
 | `api.registerPanel(name, { mount(el), unmount?() })` | fill a layout area named `name` |
 | `api.layer('back' \| 'front', { mount(el), unmount?() })` | full-window layer behind the panels or above them (front ignores the mouse) — for backgrounds, particles, 3D scenes |
-| `api.on(event, fn)` → `off()` | events: `items` (list loaded, arg: items), `select` (article opened, arg: article), `feeds` (arg: feeds), `counts`, `refresh` (fetch finished), `view` (view changed) |
+| `api.on(event, fn)` → `off()` | events: `items` (list loaded, arg: items), `select` (article opened, arg: article), `feeds` (arg: feeds), `counts`, `refresh` (fetch finished), `view` (view changed), `pane` (phones: which pane is showing) |
 | `api.decorate('item' \| 'feed' \| 'article', fn)` | called with `(element, data)` whenever a list row, a sidebar feed or the article header renders — add badges, classes, buttons |
 | `api.renderer(kind, fn)` | override how one kind of article media renders in the reader. kinds: `body` (article text; default is a sandboxed iframe), `audio` (podcasts), `video`, `youtube`, `image` (image posts). `fn(el, article, { renderDefault })` fills `el`; call `renderDefault()` to keep the default and decorate around it. If your renderer throws, the default is used. Untrusted article HTML must never be inserted into the main page with innerHTML — render it inside an iframe like the default does, or use `renderDefault()` |
 | `api.command({ id, title, run, key? })` | adds a command (also bindable in keys.json as `"command:<id>"`) |

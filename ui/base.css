@@ -19,7 +19,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #fl-layer-back { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
 #fl-layer-front { position: fixed; inset: 0; z-index: 50; pointer-events: none !important; overflow: hidden; }
 #fl-layer-front * { pointer-events: none !important; }
-#app { position: relative; z-index: 1; height: 100vh; display: grid; min-height: 0; }
+#app { position: relative; z-index: 1; height: 100vh; height: 100dvh; display: grid; min-height: 0; }
 #app > [data-region] { min-width: 0; min-height: 0; overflow: hidden; position: relative; }
 .fl-panel { height: 100%; }
 
@@ -148,8 +148,43 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fl-resizing iframe { pointer-events: none; }
 .fl-back { display: none; }
 
+/* ---------- phones: one pane at a time (html.fl-touch, below 760px) ----------
+   The look's grid is ignored here; extra panels (tickers, banners) are hidden so reading gets the whole screen. */
+@media (max-width: 760px) {
+  body { height: 100dvh; }
+  #app { display: block !important; height: 100dvh; grid-template-areas: none !important; }
+  #app > [data-region] { position: absolute !important; inset: 0; width: auto !important; height: auto !important; grid-area: auto !important;
+    border: 0 !important; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  #app > [data-region]:not([data-region="sidebar"]):not([data-region="list"]):not([data-region="reader"]) { display: none !important; }
+  #app[data-pane="sidebar"] > [data-region="list"], #app[data-pane="sidebar"] > [data-region="reader"],
+  #app[data-pane="list"] > [data-region="sidebar"], #app[data-pane="list"] > [data-region="reader"],
+  #app[data-pane="reader"] > [data-region="sidebar"], #app[data-pane="reader"] > [data-region="list"] { visibility: hidden !important; pointer-events: none !important; }
+  #app > [data-region="sidebar"], #app > [data-region="list"], #app > [data-region="reader"] { display: flex !important; }
+  .fl-grip { display: none !important; }
+  #app { -webkit-tap-highlight-color: transparent; }
+  .fl-brand, .fl-list-header, .fl-reader-toolbar, .fl-sidebar-actions, .fl-item-meta { -webkit-user-select: none; user-select: none; }
+  .fl-sidebar-actions { padding-bottom: 12px; padding-right: 64px; } /* room for the designer button */
+  .fl-back { display: inline-flex; }
+  .fl-btn { padding: 9px 10px; }
+  .fl-nav-item, .fl-feed, .fl-folder-head { padding-top: 10px; padding-bottom: 10px; }
+  .fl-item { padding-top: calc(var(--row-pad) + 3px); padding-bottom: calc(var(--row-pad) + 3px); touch-action: pan-y; }
+  .fl-search input { font-size: 16px; } /* iOS zooms into smaller inputs */
+  .fl-article { padding: 18px 18px 90px; }
+  .fl-article-title { font-size: 24px; }
+  .fl-reader-toolbar { gap: 0; }
+  .fl-scroll { -webkit-overflow-scrolling: touch; }
+  /* swipe feedback on list rows and pull to refresh */
+  .fl-item[data-swipe="read"] { box-shadow: inset -4px 0 0 var(--accent); }
+  .fl-item[data-swipe="star"] { box-shadow: inset 4px 0 0 var(--star); }
+  [data-region="list"] .fl-items-inner { transform: translateY(var(--fl-pull, 0)); transition: transform .15s; }
+  [data-region="list"].fl-pull-ready .fl-list-title::after { content: " ↻"; color: var(--accent); }
+}
+html.fl-offline .fl-list-header::after { content: "offline"; order: 4; font-size: 11px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 99px; padding: 1px 7px; }
+.fl-item.is-saved .fl-item-meta::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); opacity: .5; }
+html:not(.fl-touch) .fl-item.is-saved .fl-item-meta::after { display: none; }
+
 /* ---------- toasts ---------- */
-#fl-toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 2147483000; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+#fl-toasts { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 2147483000; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
 .fl-toast { background: #222; color: #fff; padding: 9px 14px; border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .25); font: 13px/1.4 system-ui, sans-serif; max-width: 520px; animation: fl-toast-in .18s ease-out; pointer-events: auto; }
 .fl-toast.is-error { background: #7a1f1f; }
 @keyframes fl-toast-in { from { opacity: 0; transform: translateY(6px); } }

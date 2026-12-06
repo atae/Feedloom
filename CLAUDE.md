@@ -18,6 +18,8 @@ Electron shell on Linux; the same core also runs as a server for the iPhone web 
 - `npm test` — all tests (`node --test`). Needs Node ≥ 22.5 for node:sqlite.
 - `npm run dev` — core server on :5180 with `.devdata/`; set `FEEDLOOM_TOKEN=devtoken` and open `http://127.0.0.1:5180/?token=devtoken`.
 - `npm start` — Electron app. `npm run dist` — AppImage in `dist/`.
+- `node bin/feedloom-server.js` — server mode for the phone web app (password login, cookie sessions); see docs/server.md.
+  UI pieces for it: `ui/offline.js` (IndexedDB copy + queued flags), `ui/sw.js`, `ui/touch.js`, phone CSS in base.css.
 - If `node_modules/electron/dist` is missing after install, run `node node_modules/electron/install.js`.
 
 ## Conventions

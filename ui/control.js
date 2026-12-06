@@ -1,6 +1,7 @@
 // The control center: AI chat, looks, customize, rules, settings, history.
 // It lives in a shadow root with its own palette, so no look can hide or restyle it into uselessness.
-import { GET, POST, PATCH, PUT, DEL, download, chatStream, safeMode } from './api.js';
+import { GET, POST, PATCH, PUT, DEL, download, chatStream, safeMode, cookieMode } from './api.js';
+import * as offline from './offline.js';
 import { icon, esc, h, timeAgo } from './util.js';
 
 const CSS = `
@@ -16,6 +17,13 @@ const CSS = `
 .drawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(440px, 100vw); background: var(--c-bg); border-left: 1px solid var(--c-border);
   box-shadow: -12px 0 40px rgb(0 0 0 / .18); display: flex; flex-direction: column; transform: translateX(105%); transition: transform .2s ease; }
 .drawer.open { transform: none; }
+@media (max-width: 760px) {
+  .launcher { right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); width: 40px; height: 40px; }
+  :host(:not([data-pane="sidebar"])) .launcher { transform: scale(0); }
+  .drawer { width: 100vw; height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); border-left: 0; }
+  .body { -webkit-overflow-scrolling: touch; }
+  input, select, textarea { font-size: 16px !important; }
+}
 .top { display: flex; align-items: center; gap: 2px; padding: 8px; border-bottom: 1px solid var(--c-border); }
 .tab { border: 0; background: none; padding: 7px 9px; border-radius: 7px; cursor: pointer; color: var(--c-muted); display: inline-flex; align-items: center; gap: 5px; font: inherit; }
 .tab:hover { background: var(--c-bg2); color: var(--c-text); }
@@ -441,6 +449,14 @@ export function mountControl(app) {
       <label class="tok" style="margin-bottom:12px"><input type="checkbox" class="markread"${s.markReadOnOpen !== false ? ' checked' : ''}> Mark articles read when opened</label>
       <label class="f" style="margin-bottom:12px">Interface language
         <select class="uilang">${[['auto', 'Automatic (system language)'], ['en', 'English'], ['ja', '日本語']].map(([v, l]) => `<option value="${v}"${(s.uiLanguage || 'auto') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      ${cookieMode ? `<div class="h">On this device</div>
+      <div class="grid2">
+        <label class="f">Unread articles to keep for offline reading<input type="number" min="0" max="1000" step="25" class="off-limit" value="${offline.settings.get().limit}"></label>
+        <label class="f">Save images for offline<select class="off-images">${[['starred', 'Starred articles'], ['all', 'All saved articles'], ['off', 'None']].map(([v, l]) => `<option value="${v}"${offline.settings.get().images === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div>
+      <div class="row" style="margin-bottom:6px"><button class="b off-now">${icon('download')} Save now</button><span class="small muted off-status"></span></div>
+      <p class="small muted">Starred articles and the thumbnails of every saved article are always kept. Read and star changes made offline are sent when the server is reachable again.</p>
+      <div class="row" style="margin-bottom:12px"><button class="b signout">Sign out of this device</button></div>` : ''}
       <div class="h">Subscriptions</div>
       <div class="row"><button class="b add">${icon('plus')} Add feed</button><button class="b opml-in">${icon('upload')} Import OPML</button><button class="b opml-out">${icon('download')} Export OPML</button><input type="file" accept=".opml,.xml,text/xml" hidden></div>
       <div class="h">Files</div>
@@ -481,6 +497,20 @@ export function mountControl(app) {
     num('.refresh', 'refreshMinutes'); num('.retention', 'retentionDays');
     body.querySelector('.markread').onchange = async (e) => { await PATCH('/api/settings', { markReadOnOpen: e.target.checked }); await refreshState(); };
     body.querySelector('.uilang').onchange = async (e) => { await PATCH('/api/settings', { uiLanguage: e.target.value }); await app.reloadLook(); };
+    if (cookieMode) {
+      const st = body.querySelector('.off-status');
+      const show = async () => {
+        const [last, used] = await Promise.all([offline.lastSync().catch(() => 0), offline.storageEstimate()]);
+        const n = (await offline.answer('/api/counts').catch(() => null))?.total ?? 0;
+        st.textContent = last ? `${n} articles saved ${timeAgo(last)} ago${used ? ` · ${(used / 1048576).toFixed(1)} MB used` : ''}` : 'Nothing saved yet';
+      };
+      show();
+      app.control.offlineStatus = () => { if (st.isConnected) show(); };
+      body.querySelector('.off-limit').onchange = (e) => { offline.settings.set({ limit: Math.max(0, Math.min(1000, Number(e.target.value) || 0)) }); };
+      body.querySelector('.off-images').onchange = (e) => { offline.settings.set({ images: e.target.value }); };
+      body.querySelector('.off-now').onclick = async () => { st.textContent = 'Saving…'; await app.saveForOffline(); show(); };
+      body.querySelector('.signout').onclick = async () => { if (await confirm('Sign out of Feedloom on this device? Saved articles stay until you sign in again.')) { await POST('/api/logout'); location.href = '/login'; } };
+    }
     body.querySelector('.add').onclick = () => addFeedModal();
     const fi = body.querySelector('input[type=file]');
     body.querySelector('.opml-in').onclick = () => fi.click();

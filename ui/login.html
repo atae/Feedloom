@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Feedloom — sign in</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Feedloom">
+  <meta name="theme-color" content="#1a1c28">
+  <style>
+    :root { color-scheme: light dark; --bg: #f6f6f4; --card: #fff; --text: #1d1d1b; --muted: #6b6b66; --accent: #2f6fde; --border: #e2e2dd; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #1a1c28; --card: #232636; --text: #ecedf3; --muted: #9a9db0; --accent: #7da2ff; --border: #34384d; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--text);
+      font: 16px/1.5 system-ui, -apple-system, sans-serif; padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); }
+    form { width: 100%; max-width: 360px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 28px 22px; }
+    img { width: 56px; height: 56px; border-radius: 12px; display: block; margin-bottom: 14px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+    input { width: 100%; font: inherit; font-size: 17px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+    input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+    button { margin-top: 14px; width: 100%; font: inherit; font-weight: 600; padding: 12px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; }
+    button:disabled { opacity: .6; }
+    .err { color: #d64545; font-size: 14px; min-height: 1.5em; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <form>
+    <img src="/icons/icon-192.png" alt="">
+    <h1>Feedloom</h1>
+    <p>Sign in once on this device. You'll stay signed in.</p>
+    <input type="password" name="password" autocomplete="current-password" placeholder="Password" required autofocus>
+    <button>Sign in</button>
+    <div class="err" role="alert"></div>
+  </form>
+  <script>
+    const form = document.querySelector('form'); const err = document.querySelector('.err');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); err.textContent = ''; form.querySelector('button').disabled = true;
+      try {
+        const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: form.password.value }) });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Could not sign in');
+        location.replace('/');
+      } catch (x) { err.textContent = x.message === 'Failed to fetch' ? 'Can\'t reach the server. Check that this device is on your tailnet.' : x.message; }
+      finally { form.querySelector('button').disabled = false; }
+    });
+  </script>
+</body>
+</html>

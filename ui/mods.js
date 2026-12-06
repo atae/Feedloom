@@ -131,7 +131,10 @@ export function createModRuntime(app) {
 
   return {
     async load(look) {
+      // look.json "phone": { "disableMods": [...] } — effects that don't fit the one-pane phone layout
+      const phoneOff = document.documentElement.classList.contains('fl-touch') ? (look.meta?.phone?.disableMods || []).map(n => String(n).replace(/\.js$/, '')) : [];
       for (const m of look.mods || []) {
+        if (phoneOff.includes(m.name.replace(/\.js$/, '')) || phoneOff.includes(m.name.replace(/^library:/, ''))) continue;
         const scope = newScope(m.name, look, m);
         scopes.push(scope);
         try {

@@ -148,3 +148,18 @@ test('import reuses identical looks anywhere and can replace older versions', ()
   const r3 = b.importLook(JSON.parse(JSON.stringify(a.exportLook(bundle.parents[0].look.id))));
   assert.equal(r3.alreadyHad, old);
 });
+
+test('replacing a parent look keeps its children attached', () => {
+  const a = cfg();
+  const { parent, child } = family(a);
+  a.writeFile(`looks/${parent}/look.json`, JSON.stringify({ name: 'Sento', phone: { disableMods: ['wave.js'] } }));
+  const bundle = JSON.parse(JSON.stringify(a.exportLook(parent)));
+  const b = cfg();
+  const fam = family(b);
+  const r = b.importLook(bundle, { replace: true });
+  assert.equal(r.id, fam.parent);
+  assert.deepEqual(r.replaced, [fam.parent]);
+  assert.deepEqual(b.chain(fam.child), [fam.parent, fam.child]);
+  assert.deepEqual(b.lookBundle(fam.child).meta.phone, { disableMods: ['wave.js'] });
+  void child;
+});

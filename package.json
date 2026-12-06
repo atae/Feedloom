@@ -20,7 +20,8 @@
     "start": "electron .",
     "dev": "node core/server.js",
     "test": "node --test --test-concurrency=1 test/*.test.js",
-    "dist": "electron-builder --linux AppImage"
+    "dist": "electron-builder --linux AppImage",
+    "server": "node bin/feedloom-server.js"
   },
   "engines": {
     "node": ">=22.5"
@@ -70,5 +71,8 @@
       }
     },
     "artifactName": "Feedloom-${version}.${ext}"
+  },
+  "bin": {
+    "feedloom-server": "bin/feedloom-server.js"
   }
 }
