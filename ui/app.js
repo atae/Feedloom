@@ -49,7 +49,7 @@ async function boot() {
   showPane('list');
   if (cookieMode) startOfflineReading();
   events({
-    'items:new': () => { S.newCount++; reloadFeeds(); updateNewBanner(); },
+    'items:new': () => { reloadFeeds(); if (!S.items.length) return reloadItems(); S.newCount++; updateNewBanner(); },
     'refresh:done': (d) => { reloadFeeds(); mods.emit('refresh', d); if (d.added && S.items.length === 0) reloadItems(); setRefreshing(false); if (cookieMode && d.added) saveForOffline(); },
     'feeds:changed': () => reloadFeeds(),
     'sync:status': (st) => {

@@ -10,7 +10,7 @@ Electron shell on Linux; the same core also runs as a server for the iPhone web 
   `feeds.js`, `parse.js`, `sync.js` (FreshRSS / Google Reader API), `ai/` (providers, Claude Code MCP bridge).
 - `ui/` the browser app (no build step, plain ES modules). `mods.js` is the mod runtime.
 - `defaults/config/` shipped config: `AGENTS.md` (the designer's guide — keep it in sync with the mod API),
-  `looks/base/` (read-only), `mods/` (the shared mod library), keys.json, rules.json.
+  `looks/base/` (read-only), `library/` (shipped shared mods), keys.json, rules.json.
 - `electron/main.js` desktop shell. `test/` node:test suites.
 
 ## Commands
