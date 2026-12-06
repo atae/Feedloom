@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "A malleable RSS reader you reshape by asking",
   "main": "electron/main.js",
+  "desktopName": "feedloom.desktop",
   "license": "MIT",
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
@@ -16,5 +17,5 @@
     "name": "Andrew",
     "email": "andrew@example.com"
   },
-  "homepage": "https://github.com/saitae/feedloom"
+  "homepage": "https://github.com/atae/feedloom"
 }
