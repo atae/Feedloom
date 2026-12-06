@@ -102,7 +102,8 @@ export class Agent {
   systemPrompt() {
     const agents = this.config.readText('AGENTS.md') || '';
     const active = this.config.activeLook();
-    const looks = this.config.listLooks().map(l => `- ${l.id}${l.id === active ? ' (ACTIVE)' : ''}: "${l.name}"${l.description ? ` — ${l.description}` : ''}${l.mods.length ? ` [mods: ${l.mods.join(', ')}]` : ''}`).join('\n');
+    const looks = this.config.listLooks().map(l => `- ${l.id}${l.id === active ? ' (ACTIVE)' : ''}: "${l.name}"${l.extends ? ` extends ${l.extends}` : ''}${l.description ? ` — ${l.description}` : ''}${l.mods.length ? ` [mods: ${l.mods.join(', ')}]` : ''}${l.library.length ? ` [library: ${l.library.join(', ')}]` : ''}`).join('\n');
+    const library = this.config.listLibrary().map(m => `- ${m.name}${m.description ? `: ${m.description}` : ''}`).join('\n') || '(empty)';
     const canSee = !!this.capture;
     return `You are the built-in designer for Feedloom, a desktop RSS reader. The user reshapes the app by talking to you, and you make changes by editing files in its config folder with your tools.
 
@@ -111,6 +112,8 @@ SCOPE: Only help with Feedloom and RSS: its look, layout, themes, animations, mo
 HOW TO WORK
 - The full file reference is AGENTS.md below. Follow it exactly.
 - Never edit looks/base (read-only). If the active look is base, call create_look first (from "base" unless the user names another look), then set_active_look to the new id, then edit the new look.
+- For a variation of an existing look ("the same but in autumn colors"), create_look with mode "extend": the new look inherits everything and you only write what differs (a theme.css with just the changed @parts, extra mods, "disableMods" in look.json).
+- Before writing a mod, check the shared library below and the built-in features in AGENTS.md. Don't re-create keyboard navigation, panel resizing, fullscreen, label translation, font switching or the app name: those are built in. A mod that several looks could use belongs in library/<name>.js, used through look.json "library".
 - For "make me a few options/themes": create one look per option with distinct names, and tell the user they can switch in the look picker.
 - For mixing ("bar from look A, backgrounds from look B"): read both looks' files, then create a new look and combine the labeled parts. Theme CSS is organized into /* @part: name */ sections and each mod is one feature, which makes this possible.
 - Read a file before you overwrite it. Keep edits focused. Keep the core regions (sidebar, list, reader) in every layout; the app enforces this.
@@ -123,6 +126,8 @@ CURRENT STATE
 Active look: ${active}
 Looks:
 ${looks}
+Shared library (library/<name>.js):
+${library}
 
 ===== AGENTS.md =====
 ${agents}`;
@@ -146,9 +151,13 @@ ${agents}`;
       case 'delete_file': return `Deleted ${c.deleteFile(input.path)}`;
       case 'list_looks': return JSON.stringify(c.listLooks(), null, 1);
       case 'create_look': {
-        const id = c.createLook({ name: input.name, from: input.from || 'base', description: input.description || '' });
-        return `Created look "${id}" (copy of ${input.from || 'base'}). Files are under looks/${id}/. Call set_active_look to show it.`;
+        const mode = input.mode === 'extend' ? 'extend' : 'copy';
+        const id = c.createLook({ name: input.name, from: input.from || 'base', description: input.description || '', mode });
+        return mode === 'extend'
+          ? `Created look "${id}" extending ${input.from || 'base'}. It inherits everything; write only what should differ under looks/${id}/. Call set_active_look to show it.`
+          : `Created look "${id}" (copy of ${input.from || 'base'}). Files are under looks/${id}/. Call set_active_look to show it.`;
       }
+      case 'list_library': return JSON.stringify(c.listLibrary(), null, 1);
       case 'set_active_look': c.setActiveLook(input.id); return `Active look is now ${input.id}`;
       case 'save_image_asset': {
         const img = sess.images.get(input.image);
@@ -185,10 +194,11 @@ ${agents}`;
 const TOOLS = [
   { name: 'list_files', description: 'List files in the Feedloom config folder (or a subfolder like "looks/my-look").', schema: { type: 'object', properties: { dir: { type: 'string' } } } },
   { name: 'read_file', description: 'Read a config file by path relative to the config folder, e.g. "looks/neon/theme.css". Image assets are returned as images.', schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } },
-  { name: 'write_file', description: 'Create or replace a text file. Allowed: keys.json, rules.json, looks/<id>/{look.json,layout.json,theme.css,reader.css,mods/*.js,assets/*.svg|css|json|txt}. Validated before saving; errors explain what to fix. The app hot-reloads after each write.', schema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
+  { name: 'write_file', description: 'Create or replace a text file. Allowed: keys.json, rules.json, library/<name>.js (shared mods), looks/<id>/{look.json,layout.json,theme.css,reader.css,mods/*.js,assets/*.svg|css|json|txt}. Validated before saving; errors explain what to fix. The app hot-reloads after each write.', schema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } },
   { name: 'delete_file', description: 'Delete a file in a look (e.g. a mod) or an asset.', schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } },
   { name: 'list_looks', description: 'List saved looks with their mods.', schema: { type: 'object', properties: {} } },
-  { name: 'create_look', description: 'Create a new look by copying an existing one (default "base"). Returns the new look id.', schema: { type: 'object', properties: { name: { type: 'string' }, from: { type: 'string' }, description: { type: 'string' } }, required: ['name'] } },
+  { name: 'create_look', description: 'Create a new look from an existing one (default "base"). mode "copy" (default) duplicates its files; mode "extend" makes a look that inherits from it and only stores what differs. Returns the new look id.', schema: { type: 'object', properties: { name: { type: 'string' }, from: { type: 'string' }, description: { type: 'string' }, mode: { type: 'string', enum: ['copy', 'extend'] } }, required: ['name'] } },
+  { name: 'list_library', description: 'List the shared mods in library/ with which looks use them.', schema: { type: 'object', properties: {} } },
   { name: 'set_active_look', description: 'Switch the app to a look id.', schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'save_image_asset', description: 'Save an image the user attached (img-1, img-2…) into a look\'s assets folder.', schema: { type: 'object', properties: { image: { type: 'string' }, look: { type: 'string' }, filename: { type: 'string', description: 'base name, extension is added' } }, required: ['image', 'look'] } },
   { name: 'screenshot_app', description: 'Take a screenshot of the Feedloom window to check how your changes look. The chat/settings panel is hidden in screenshots.', schema: { type: 'object', properties: { wait_ms: { type: 'number', description: 'wait before capturing so reloads/animations settle (default 1200)' } } } },

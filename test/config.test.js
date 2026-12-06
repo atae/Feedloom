@@ -43,6 +43,8 @@ test('export and import a look', () => {
   const id = c.createLook({ name: 'Paper' });
   c.writeFile(`looks/${id}/mods/hello.js`, 'export default function (api) { api.toast("hi"); }');
   const bundle = c.exportLook(id);
+  assert.equal(c.importLook(bundle).alreadyHad, id, 'an identical look is not imported twice');
+  c.writeFile(`looks/${id}/theme.css`, 'changed{}');
   const back = c.importLook(bundle);
   assert.notEqual(back.id, id);
   assert.match(c.readText(`looks/${back.id}/mods/hello.js`), /hi/);

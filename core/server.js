@@ -151,7 +151,8 @@ export async function startServer({ dataDir, configDir, port = 0, host = '127.0.
     sync.start(); return sync.status();
   });
   route('GET', '/api/looks', () => config.listLooks());
-  route('POST', '/api/looks', (_p, b) => ({ id: config.createLook({ name: b.name, from: b.from || config.activeLook(), description: b.description || '' }) }));
+  route('GET', '/api/library', () => config.listLibrary());
+  route('POST', '/api/looks', (_p, b) => ({ id: config.createLook({ name: b.name, from: b.from || config.activeLook(), description: b.description || '', mode: b.mode === 'extend' ? 'extend' : 'copy' }) }));
   route('POST', '/api/looks/:id/activate', (p) => { config.setActiveLook(p.id); return { ok: true }; });
   route('PATCH', '/api/looks/:id', (p, b) => { config.renameLook(p.id, b.name); return { ok: true }; });
   route('DELETE', '/api/looks/:id', (p) => { config.deleteLook(p.id); return { ok: true }; });
@@ -159,7 +160,7 @@ export async function startServer({ dataDir, configDir, port = 0, host = '127.0.
     const b = config.exportLook(p.id);
     return { __raw: JSON.stringify(b, null, 1), __type: 'application/json', __file: `${p.id}.feedloom-look` };
   });
-  route('POST', '/api/looks/import', (_p, b) => config.importLook(b.bundle));
+  route('POST', '/api/looks/import', (_p, b) => config.importLook(b.bundle, { replace: !!b.replace }));
   route('GET', '/api/files', (_p, _b, q) => ({ path: q.get('path'), content: config.readText(q.get('path')) }));
   route('PUT', '/api/files', (_p, b) => ({ path: config.writeFile(b.path, b.content) }));
   route('GET', '/api/config-dir', () => ({ path: configDir }));
@@ -213,6 +214,14 @@ export async function startServer({ dataDir, configDir, port = 0, host = '127.0.
       if (p.startsWith('/vendor/three/addons/')) return sendFile(res, safeJoin(path.join(THREE_DIR, 'examples', 'jsm'), p.slice('/vendor/three/addons/'.length)));
       if (p.startsWith('/vendor/three/')) return sendFile(res, safeJoin(path.join(THREE_DIR, 'build'), p.slice('/vendor/three/'.length)));
       if (p.startsWith('/cfg/')) return sendFile(res, safeJoin(configDir, p.slice(5)), { noCache: true });
+      const la = p.match(/^\/look-asset\/([a-z0-9][a-z0-9-]{0,48})\/([\w.-]+)$/);
+      if (la) { const f = config.assetPath(la[1], la[2]); return f ? sendFile(res, f) : send(res, 404, 'Not found'); }
+      const lt = p.match(/^\/look-theme\/([a-z0-9][a-z0-9-]{0,48})\.css$/);
+      if (lt) {
+        if (!config.lookExists(lt[1])) return send(res, 404, 'Not found');
+        res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(config.resolvedTheme(lt[1]));
+      }
 
       if (!p.startsWith('/api/')) return send(res, 404, 'Not found');
       const given = req.headers['x-feedloom-token'] || url.searchParams.get('token');

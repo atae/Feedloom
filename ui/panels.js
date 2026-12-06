@@ -58,7 +58,7 @@ export function createPanelSizer(app) {
       const r = app.regions[g.dataset.edge].getBoundingClientRect();
       const visible = r.width > 0 && getComputedStyle(appEl).display !== 'none';
       g.style.display = visible ? '' : 'none';
-      g.style.left = `${Math.round(r.right - 3)}px`; g.style.top = `${Math.round(r.top)}px`; g.style.height = `${Math.round(r.height)}px`;
+      g.style.left = `${Math.round(r.right - 7)}px`; g.style.top = `${Math.round(r.top)}px`; g.style.height = `${Math.round(r.height)}px`;
     }
   }
 

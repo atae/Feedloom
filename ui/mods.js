@@ -3,7 +3,7 @@
 import { reportError, POST } from './api.js';
 import { h } from './util.js';
 
-export const API_VERSION = 1;
+export const API_VERSION = 2; // 2: api.options, api.look.brand, library mods, assets resolved through "extends"
 export const RENDER_KINDS = ['body', 'audio', 'video', 'youtube', 'image'];
 
 export function createModRuntime(app) {
@@ -14,7 +14,7 @@ export function createModRuntime(app) {
   const commands = new Map();
   const renderers = new Map();   // kind -> { fn, mod }
 
-  function newScope(name, look) {
+  function newScope(name, look, { assetBase = null, options = null } = {}) {
     const scope = { name, cleanups: [], panels: [] };
     const guardFn = (fn, where) => (...args) => {
       try { return fn(...args); } catch (e) { report(`${name} (${where})`, e); }
@@ -25,12 +25,13 @@ export function createModRuntime(app) {
     };
     const api = {
       version: API_VERSION,
-      look: { id: look.id, name: look.meta?.name || look.id },
+      look: { id: look.id, name: look.meta?.name || look.id, brand: look.meta?.brand || 'Feedloom' },
+      options: Object.freeze({ ...(options || {}) }),
       get reduceMotion() { return document.documentElement.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches; },
       el: h,
       store,
       toast: (msg) => app.toast(String(msg)),
-      asset: (file) => `${look.assetBase || `/cfg/looks/${look.id}/assets/`}${String(file).replace(/^\/+/, '')}`,
+      asset: (file) => `${assetBase || look.assetBase || `/look-asset/${look.id}/`}${String(file).replace(/^\/+/, '').replace(/^assets\//, '')}`,
       lib: (spec) => import(/* @vite-ignore */ spec === 'three' ? 'three' : spec.startsWith('three/addons/') ? spec : `three/addons/${spec}`),
       css(text) {
         const s = h('style', { 'data-mod': name }); s.textContent = String(text);
@@ -131,7 +132,7 @@ export function createModRuntime(app) {
   return {
     async load(look) {
       for (const m of look.mods || []) {
-        const scope = newScope(m.name, look);
+        const scope = newScope(m.name, look, m);
         scopes.push(scope);
         try {
           const mod = await import(m.url);

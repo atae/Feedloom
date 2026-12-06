@@ -234,7 +234,8 @@ export function mountControl(app) {
       ${looks.map(l => `<div class="card${l.id === active ? ' on' : ''}" data-id="${esc(l.id)}">
         <div class="row"><b class="grow">${esc(l.name)}</b>${l.id === active ? '<span class="badge acc">active</span>' : ''}${startup === l.id ? '<span class="badge">default</span>' : ''}${l.readOnly ? '<span class="badge">read-only</span>' : ''}</div>
         ${l.description ? `<div class="small muted" style="margin:4px 0">${esc(l.description)}</div>` : ''}
-        ${l.mods.length ? `<div class="small muted" style="margin:4px 0">Mods: ${l.mods.map(esc).join(', ')}</div>` : ''}
+        ${l.extends ? `<div class="small muted" style="margin:4px 0">Builds on ${esc(looks.find(x => x.id === l.extends)?.name || l.extends)}</div>` : ''}
+        ${l.mods.length || l.library.length ? `<div class="small muted" style="margin:4px 0">Mods: ${[...l.mods, ...l.library.map(n => `${n} (shared)`)].map(esc).join(', ')}</div>` : ''}
         <div class="row" style="margin-top:8px">
           ${l.id !== active ? '<button class="b use">Use</button>' : ''}
           <button class="icon dup" title="Duplicate">${icon('copy')}</button>
@@ -245,8 +246,13 @@ export function mountControl(app) {
         </div></div>`).join('')}`;
     body.querySelector('.startup').onchange = async (e) => { await PATCH('/api/settings', { startupLook: e.target.value }); await refreshState(); };
     body.querySelector('.new').onclick = async () => {
-      const name = await prompt('Name the new look', `${S.look?.meta?.name || 'Base'} copy`); if (!name) return;
-      const { id } = await POST('/api/looks', { name, from: active }); await POST(`/api/looks/${id}/activate`); await app.reloadLook(); renderLooks();
+      let mode = 'copy';
+      if (active !== 'base') {
+        mode = await choose('New look', `Start from "${S.look?.meta?.name || active}" as a copy, or as a variation that keeps following it? A variation only stores what you change, and picks up later changes to the original.`, [['extend', 'Variation'], ['copy', 'Copy']]);
+        if (!mode) return;
+      }
+      const name = await prompt('Name the new look', `${S.look?.meta?.name || 'Base'} ${mode === 'extend' ? 'variation' : 'copy'}`); if (!name) return;
+      const { id } = await POST('/api/looks', { name, from: active, mode }); await POST(`/api/looks/${id}/activate`); await app.reloadLook(); renderLooks();
     };
     const fi = body.querySelector('input[type=file]');
     body.querySelector('.import').onclick = () => fi.click();
@@ -254,9 +260,22 @@ export function mountControl(app) {
       const f = fi.files[0]; if (!f) return;
       try {
         const bundle = JSON.parse(await f.text());
-        const mods = Object.keys(bundle.files || {}).filter(k => k.endsWith('.js'));
-        if (mods.length && !(await confirm(`"${bundle.look?.name}" includes ${mods.length} mod${mods.length > 1 ? 's' : ''} (code that runs inside Feedloom): ${mods.join(', ')}. Only import looks from people you trust. Import?`))) return;
-        const r = await POST('/api/looks/import', { bundle }); app.toast(`Imported as "${r.id}"`); await refreshState(); renderLooks();
+        const all = [...(bundle.parents || []), { look: bundle.look, files: bundle.files }];
+        const mods = [...all.flatMap(p => Object.keys(p.files || {}).filter(k => k.endsWith('.js')).map(k => k.split('/').pop())), ...Object.keys(bundle.library || {}).map(n => `library/${n}`)];
+        if (mods.length && !(await confirm(`"${bundle.look?.name}" includes ${mods.length} mod${mods.length > 1 ? 's' : ''} (code that runs inside Feedloom): ${[...new Set(mods)].join(', ')}. Only import looks from people you trust. Import?`))) return;
+        // Looks in the file that have the same id as one of yours (e.g. a newer version of a look you exported)
+        const clash = all.map(p => p.look?.id).filter(id => id && S.looks.some(l => l.id === id));
+        let replace = false;
+        if (clash.length) {
+          const pick = await choose('Replace existing looks?', `You already have ${clash.map(id => `"${S.looks.find(l => l.id === id).name}"`).join(', ')}. Replace ${clash.length > 1 ? 'them' : 'it'} with the version${clash.length > 1 ? 's' : ''} in this file? (Undo brings the old one back.)`, [['replace', 'Replace'], ['keep', 'Keep both']]);
+          if (!pick) return;
+          replace = pick === 'replace';
+        }
+        const r = await POST('/api/looks/import', { bundle, replace });
+        const notes = [r.alreadyHad ? `You already had "${bundle.look?.name}"` : `Imported "${bundle.look?.name}"`];
+        if (r.libraryAdded?.length) notes.push(`added library mods: ${r.libraryAdded.join(', ')}`);
+        if (r.libraryKept?.length) notes.push(`kept your versions of: ${r.libraryKept.join(', ')}`);
+        app.toast(notes.join(' · '), { ms: 6000 }); await refreshState(); renderLooks();
       } catch (e) { app.toast(e.message, { error: true }); }
       fi.value = '';
     };

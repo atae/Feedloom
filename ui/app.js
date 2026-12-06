@@ -25,7 +25,7 @@ app.mods = mods;
 app.t = t;
 const sizer = createPanelSizer(app);
 // Classes on <html>/<body> that belong to the app; anything a look's mods add is dropped on look switch.
-const APP_HTML_CLASSES = ['reduce-motion', 'fl-capturing', 'fl-touch', 'fl-offline'];
+const APP_HTML_CLASSES = ['reduce-motion', 'fl-capturing', 'fl-touch', 'fl-offline', 'fl-fs-ui', 'fl-fs-reader', 'fl-fs-display'];
 
 // ---------------------------------------------------------------- boot
 async function boot() {
@@ -93,7 +93,7 @@ async function applyLook() {
   applyLayout(look.layout);
   applyFontSet(look);
   S.readerCss = look.readerCss || '';
-  S.assetBase = look.assetBase || `/cfg/looks/${look.id}/assets/`;
+  S.assetBase = look.assetBase || `/look-asset/${look.id}/`;
   buildSkeletons();
   renderSidebar({ force: true }); renderList({ force: true }); renderReader();
   sizer.apply(look);
@@ -127,16 +127,33 @@ function fontSets(look = S.look) { return Array.isArray(look?.meta?.fontSets) ? 
 function applyFontSet(look, { announce = false } = {}) {
   const root = document.documentElement.style;
   for (const v of ['--font-ui', '--font-reader', '--font-display']) root.removeProperty(v);
+  document.documentElement.classList.remove('fl-fs-ui', 'fl-fs-reader', 'fl-fs-display');
   const sets = fontSets(look);
   if (!sets.length) return;
   let i = Number(localStorage.getItem(`fl-fontset:${look.id}`) || 0);
   if (!(i >= 0 && i < sets.length)) i = 0;
   const f = sets[i];
   const stack = (v) => Array.isArray(v) ? v.map(n => /[\s,]/.test(n) && !/^["']/.test(n) && !/^(serif|sans-serif|monospace|system-ui|ui-\w+)$/.test(n) ? `"${n}"` : n).join(', ') : String(v);
-  if (f.ui) root.setProperty('--font-ui', stack(f.ui));
-  if (f.reader) root.setProperty('--font-reader', stack(f.reader));
-  if (f.display) root.setProperty('--font-display', stack(f.display));
+  for (const role of ['ui', 'reader', 'display']) {
+    const v = f[role]; if (!v || !v.length) continue; // a set without a role keeps the theme's own font for it
+    root.setProperty(`--font-${role}`, stack(v));
+    document.documentElement.classList.add(`fl-fs-${role}`);
+  }
   if (announce) toast(t('Font set: {name}', { name: f.name }));
+}
+// Which fonts of the current font set are installed (fonts must be on the computer; missing ones fall back).
+function checkFonts() {
+  const look = S.look; const sets = fontSets(look);
+  if (!sets.length) return toast('This look has no font sets');
+  const f = sets[Number(localStorage.getItem(`fl-fontset:${look.id}`) || 0)] || sets[0];
+  const ctx = document.createElement('canvas').getContext('2d');
+  const probe = 'あいうえお 漢字 mmmmmmmmmmlli';
+  const w = (font) => { ctx.font = `32px ${font}`; return ctx.measureText(probe).width; };
+  const has = (n) => w(`"${n}", monospace`) !== w('monospace') || w(`"${n}", serif`) !== w('serif');
+  const generic = /^(serif|sans-serif|monospace|system-ui|cursive|fantasy|ui-\w+)$/;
+  const names = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => x.trim().replace(/^["']|["']$/g, '')).filter(n => n && !generic.test(n));
+  const line = (label, v) => { const all = names(v); if (!all.length) return null; const got = all.filter(has); return `${label}: ${got.length ? got.join(', ') : 'none installed'}`; };
+  toast([`${f.name}`, line('UI', f.ui), line('Reading', f.reader), line('Display', f.display)].filter(Boolean).join(' · '), { ms: 8000 });
 }
 function cycleFontSet(delta) {
   const look = S.look; const sets = fontSets(look);
@@ -650,6 +667,7 @@ function runAction(name) {
     case 'fullscreen': return toggleFullscreen();
     case 'next-font-set': return cycleFontSet(1);
     case 'prev-font-set': return cycleFontSet(-1);
+    case 'check-fonts': return checkFonts();
     case 'pane-left': return movePane(-1);
     case 'pane-right': return movePane(1);
     case 'back': return showPane(S.shownPane === 'reader' ? 'list' : 'sidebar');

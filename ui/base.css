@@ -135,8 +135,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #app > [data-region].fl-pane-focus :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* ---------- panel grips (resizable panels) ---------- */
-.fl-grip { position: fixed; width: 7px; z-index: 40; cursor: col-resize; touch-action: none; }
-.fl-grip:hover, .fl-resizing .fl-grip { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+/* Looks restyle the pill with --grip-border / --grip-bg / --grip-dot (or style .fl-grip directly). */
+.fl-grip { position: fixed; width: 14px; z-index: 40; cursor: col-resize; touch-action: none; }
+.fl-grip::before { content: ""; position: absolute; left: 2px; top: 50%; width: 10px; height: 56px; margin-top: -28px; box-sizing: border-box;
+  border-radius: 5px; border: 2px solid var(--grip-border, var(--border)); background-color: var(--grip-bg, var(--surface));
+  background-image: radial-gradient(circle, var(--grip-dot, var(--text-muted)) 1.3px, transparent 1.7px); background-size: 6px 8px; background-position: center;
+  box-shadow: 0 1px 4px rgb(0 0 0 / .25); transition: transform var(--speed); }
+.fl-grip::after { content: ""; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: 0; transition: opacity var(--speed); }
+.fl-grip:hover::before, .fl-resizing .fl-grip::before { transform: scaleX(1.15); }
+.fl-grip:hover::after, .fl-resizing .fl-grip::after { opacity: .8; }
 .fl-resizing, .fl-resizing * { cursor: col-resize !important; user-select: none !important; }
 .fl-resizing iframe { pointer-events: none; }
 .fl-back { display: none; }
