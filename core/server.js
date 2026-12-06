@@ -171,6 +171,7 @@ export async function startServer({ dataDir, configDir, port = 0, host = '127.0.
   route('PATCH', '/api/settings', (_p, b) => {
     const allowed = {};
     for (const k of ['refreshMinutes', 'retentionDays', 'markReadOnOpen', 'startupLook', 'reduceMotion', 'aiEnabled']) if (k in b) allowed[k] = b[k];
+    if ('uiLanguage' in b) allowed.uiLanguage = ['auto', 'en', 'ja'].includes(b.uiLanguage) ? b.uiLanguage : 'auto';
     if (b.ai) allowed.ai = { provider: b.ai.provider, model: b.ai.model, baseUrl: b.ai.baseUrl };
     if (allowed.startupLook && allowed.startupLook !== 'last' && !config.lookExists(allowed.startupLook)) throw httpError(400, 'Unknown look');
     return config.updateSettings(allowed);

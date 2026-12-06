@@ -420,6 +420,8 @@ export function mountControl(app) {
         <label class="f">Delete read articles after (days, 0 = never)<input type="number" min="0" class="retention" value="${s.retentionDays ?? 90}"></label>
       </div>
       <label class="tok" style="margin-bottom:12px"><input type="checkbox" class="markread"${s.markReadOnOpen !== false ? ' checked' : ''}> Mark articles read when opened</label>
+      <label class="f" style="margin-bottom:12px">Interface language
+        <select class="uilang">${[['auto', 'Automatic (system language)'], ['en', 'English'], ['ja', '日本語']].map(([v, l]) => `<option value="${v}"${(s.uiLanguage || 'auto') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <div class="h">Subscriptions</div>
       <div class="row"><button class="b add">${icon('plus')} Add feed</button><button class="b opml-in">${icon('upload')} Import OPML</button><button class="b opml-out">${icon('download')} Export OPML</button><input type="file" accept=".opml,.xml,text/xml" hidden></div>
       <div class="h">Files</div>
@@ -459,6 +461,7 @@ export function mountControl(app) {
     const num = (sel, k) => { body.querySelector(sel).onchange = async (e) => { await PATCH('/api/settings', { [k]: Number(e.target.value) }); await refreshState(); }; };
     num('.refresh', 'refreshMinutes'); num('.retention', 'retentionDays');
     body.querySelector('.markread').onchange = async (e) => { await PATCH('/api/settings', { markReadOnOpen: e.target.checked }); await refreshState(); };
+    body.querySelector('.uilang').onchange = async (e) => { await PATCH('/api/settings', { uiLanguage: e.target.value }); await app.reloadLook(); };
     body.querySelector('.add').onclick = () => addFeedModal();
     const fi = body.querySelector('input[type=file]');
     body.querySelector('.opml-in').onclick = () => fi.click();

@@ -58,3 +58,25 @@ test('undo walks back one change at a time', () => {
   assert.equal(c.readText(`looks/${id}/theme.css`), 'a{}');
   assert.ok(fs.existsSync(path.join(c.dir, 'looks', id)));
 });
+
+test('look.json brand and font sets are validated', () => {
+  const c = cfg();
+  const id = c.createLook({ name: 'Fonts' });
+  c.writeFile(`looks/${id}/look.json`, JSON.stringify({ name: 'Fonts', brand: '瓦版', fontSets: [{ name: 'Mincho', reader: ['Shippori Mincho', 'serif'] }] }));
+  assert.throws(() => c.writeFile(`looks/${id}/look.json`, JSON.stringify({ name: 'F', fontSets: [{ ui: 'x' }] })), /needs a "name"/);
+  assert.throws(() => c.writeFile(`looks/${id}/look.json`, JSON.stringify({ name: 'F', brand: 7 })), /brand/);
+});
+
+test('old arrow-key defaults are migrated once', () => {
+  const root = tmpDir();
+  const dir = path.join(root, 'config');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'keys.json'), JSON.stringify({ j: 'next', arrowdown: 'next', enter: 'open-original', arrowup: 'star' }));
+  const c = new Config({ configDir: dir, dataDir: path.join(root, 'data') });
+  c.init();
+  const k = c.keys();
+  assert.equal(k.arrowdown, undefined);
+  assert.equal(k.enter, undefined);
+  assert.equal(k.arrowup, 'star', 'a key the user changed is kept');
+  assert.equal(k['shift+f'], 'fullscreen');
+});

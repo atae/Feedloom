@@ -1,12 +1,9 @@
 {
   "j": "next",
   "k": "prev",
-  "arrowdown": "next",
-  "arrowup": "prev",
   "shift+j": "next-feed",
   "shift+k": "prev-feed",
   "o": "open-original",
-  "enter": "open-original",
   "s": "star",
   "m": "toggle-read",
   "r": "refresh",
@@ -22,5 +19,8 @@
   "ctrl+k": "ai",
   "ctrl+,": "settings",
   "ctrl+l": "looks",
-  "ctrl+z": "undo"
+  "ctrl+z": "undo",
+  "shift+f": "fullscreen",
+  "shift+g": "next-font-set",
+  "shift+h": "prev-font-set"
 }

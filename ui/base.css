@@ -38,7 +38,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- sidebar ---------- */
 [data-region="sidebar"] { background: var(--sidebar-bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
-.fl-brand { display: flex; align-items: center; gap: 8px; padding: 14px 14px 8px; font-weight: 650; letter-spacing: -.01em; }
+.fl-brand { display: flex; align-items: center; gap: 8px; padding: 14px 14px 8px; font-weight: 650; letter-spacing: -.01em; font-family: var(--font-display, var(--font-ui)); }
 .fl-brand-mark { width: 18px; height: 18px; border-radius: 5px; background: var(--accent); }
 .fl-sidebar-scroll { flex: 1; min-height: 0; padding: 4px 8px 12px; }
 .fl-section-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); padding: 14px 8px 4px; display: flex; align-items: center; }
@@ -51,7 +51,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fl-folder-head .fl-caret { transition: transform var(--speed); }
 .fl-folder.is-collapsed .fl-caret { transform: rotate(-90deg); }
 .fl-folder.is-collapsed .fl-feed { display: none; }
-.fl-feed-icon { width: 16px; height: 16px; border-radius: 3px; flex: none; background: var(--surface-2); object-fit: cover; }
+.fl-feed-icon { width: 16px; height: 16px; border-radius: 3px; flex: none; background: transparent; object-fit: cover; }
+.fl-feed-icon.is-broken { visibility: hidden; }
 .fl-feed-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fl-feed.has-error .fl-feed-title { color: var(--danger); }
 .fl-sidebar-actions { display: flex; gap: 2px; padding: 8px; border-top: 1px solid var(--border); }
@@ -60,7 +61,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- list ---------- */
 [data-region="list"] { background: var(--list-bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
 .fl-list-header { display: flex; align-items: center; gap: 6px; padding: 10px 10px 8px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-.fl-list-title { font-weight: 650; font-size: 15px; flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-list-title { font-family: var(--font-display, var(--font-ui)); font-weight: 650; font-size: 15px; flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fl-list-actions { display: flex; gap: 2px; }
 .fl-search { width: 100%; order: 3; display: none; }
 .fl-search.is-open { display: block; }
@@ -107,7 +108,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fl-article { max-width: var(--reader-max, 700px); margin: 0 auto; padding: 28px 28px 80px; }
 .fl-article-header { margin-bottom: 18px; }
 .fl-article-feed { font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
-.fl-article-title { font: 700 clamp(22px, 2.4vw, 30px)/1.2 var(--font-reader); margin: 6px 0 8px; letter-spacing: -.01em; }
+.fl-article-title { font: 700 clamp(22px, 2.4vw, 30px)/1.2 var(--font-display, var(--font-reader)); margin: 6px 0 8px; letter-spacing: -.01em; }
 .fl-article-title a { color: inherit; text-decoration: none; }
 .fl-article-meta { color: var(--text-muted); font-size: 13px; display: flex; gap: 10px; flex-wrap: wrap; }
 .fl-media { margin: 14px 0; }
@@ -119,6 +120,26 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fl-reader-empty { flex: 1; display: grid; place-items: center; color: var(--text-muted); text-align: center; padding: 20px; }
 .fl-reader-empty kbd { font: 12px var(--font-mono); background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
 .fl-extract-note { font-size: 12px; color: var(--text-muted); margin: 0 0 10px; }
+
+/* ---------- selection stays put ---------- */
+/* The current view and the open article keep their highlight whether the row is hovered or focused. */
+[data-region="sidebar"] [aria-current="true"], [data-region="sidebar"] [aria-current="true"]:hover,
+[data-region="sidebar"] [aria-current="true"]:focus { background: var(--selection-bg); }
+[data-region="list"] .fl-item[aria-selected="true"], [data-region="list"] .fl-item[aria-selected="true"]:hover,
+[data-region="list"] .fl-item[aria-selected="true"]:focus { background: var(--selection-bg); }
+.fl-item:focus { outline: none; }
+.fl-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---------- keyboard pane focus (Left/Right) ---------- */
+#app > [data-region].fl-pane-focus { box-shadow: inset 0 0 0 2px var(--accent); }
+#app > [data-region].fl-pane-focus :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---------- panel grips (resizable panels) ---------- */
+.fl-grip { position: fixed; width: 7px; z-index: 40; cursor: col-resize; touch-action: none; }
+.fl-grip:hover, .fl-resizing .fl-grip { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.fl-resizing, .fl-resizing * { cursor: col-resize !important; user-select: none !important; }
+.fl-resizing iframe { pointer-events: none; }
+.fl-back { display: none; }
 
 /* ---------- toasts ---------- */
 #fl-toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 2147483000; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }

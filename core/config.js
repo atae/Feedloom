@@ -52,6 +52,7 @@ export class Config {
       const p = path.join(this.dir, f);
       if (!fs.existsSync(p)) fs.cpSync(path.join(DEFAULTS_DIR, f), p);
     }
+    this.migrateKeys();
     const sp = path.join(this.dir, 'settings.json');
     const current = fs.existsSync(sp) ? safeJson(fs.readFileSync(sp, 'utf8')) || {} : {};
     const merged = { ...DEFAULT_SETTINGS, ...current, ai: { ...DEFAULT_SETTINGS.ai, ...(current.ai || {}) } };
@@ -60,6 +61,23 @@ export class Config {
     else if (merged.startupLook !== 'last') merged.startupLook = 'last';
     if (!this.lookExists(merged.look)) merged.look = 'base';
     fs.writeFileSync(sp, JSON.stringify(merged, null, 2) + '\n');
+  }
+
+  // 0.1 bound the arrow keys and Enter globally; they now move between panes (see AGENTS.md).
+  // Drop those old defaults and add the new built-in shortcuts, keeping anything the user changed.
+  migrateKeys() {
+    const p = path.join(this.dir, 'keys.json');
+    const marker = path.join(this.dataDir, 'migrations.json');
+    const done = safeJson(this.readAbs(marker)) || {};
+    if (done.keys2) return;
+    fs.mkdirSync(this.dataDir, { recursive: true });
+    fs.writeFileSync(marker, JSON.stringify({ ...done, keys2: true }));
+    const keys = safeJson(this.readAbs(p));
+    if (!keys) return;
+    const old = { arrowdown: 'next', arrowup: 'prev', enter: 'open-original' };
+    for (const [k, v] of Object.entries(old)) if (keys[k] === v) delete keys[k];
+    for (const [k, v] of Object.entries({ 'shift+f': 'fullscreen', 'shift+g': 'next-font-set', 'shift+h': 'prev-font-set' })) if (!(k in keys)) keys[k] = v;
+    fs.writeFileSync(p, JSON.stringify(keys, null, 2) + '\n');
   }
 
   // ---------- paths ----------
@@ -217,7 +235,7 @@ export class Config {
     } else if (look) {
       const file = look[2];
       if (file === 'layout.json') validateLayout(parseOrThrow(content));
-      else if (file === 'look.json') { const j = parseOrThrow(content); if (!j.name) throw new Error('look.json needs a "name"'); }
+      else if (file === 'look.json') validateLookMeta(parseOrThrow(content));
       else if (file === 'theme.css' || file === 'reader.css') { /* any CSS */ }
       else if (/^mods\/[\w.-]+\.js$/.test(file)) checkModuleSyntax(content);
       else if (/^assets\/[\w.-]+\.(svg|css|json|txt)$/.test(file)) { /* small text assets */ }
@@ -382,6 +400,20 @@ export function validateLayout(j) {
   if (j.rows != null && typeof j.rows !== 'string') throw new Error('"rows" must be a CSS grid-template-rows string');
   if (j.columns && j.columns.trim().split(/\s+(?![^(]*\))/).length !== width) throw new Error(`"columns" has a different number of tracks than "areas" has columns (${width})`);
   if (j.rows && j.rows.trim().split(/\s+(?![^(]*\))/).length !== grid.length) throw new Error(`"rows" has a different number of tracks than "areas" has rows (${grid.length})`);
+  return true;
+}
+
+export function validateLookMeta(j) {
+  if (!j || typeof j !== 'object' || !j.name) throw new Error('look.json needs a "name"');
+  if (j.brand != null && (typeof j.brand !== 'string' || j.brand.length > 40)) throw new Error('"brand" must be a short string (the app name shown in the sidebar)');
+  if (j.fontSets != null) {
+    if (!Array.isArray(j.fontSets)) throw new Error('"fontSets" must be an array of { name, ui, reader, display }');
+    const font = (v) => v == null || typeof v === 'string' || (Array.isArray(v) && v.every(x => typeof x === 'string'));
+    j.fontSets.forEach((f, i) => {
+      if (!f?.name) throw new Error(`fontSets[${i}] needs a "name"`);
+      for (const k of ['ui', 'reader', 'display']) if (!font(f[k])) throw new Error(`fontSets[${i}].${k} must be a font stack string or an array of font names`);
+    });
+  }
   return true;
 }
 
